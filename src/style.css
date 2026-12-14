@@ -31,7 +31,6 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #e0a83c; outli
   filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)) drop-shadow(0 14px 18px rgba(0,0,0,.35));
   transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
 }
-body.glass #note { filter: none; }
 body.collapsed #note { display: none; }
 body.closing #note { transform: rotate(1deg) translateY(50px); opacity: 0; }
 body.opening #note { animation: rise .42s cubic-bezier(.2,.9,.25,1.15); }
@@ -41,7 +40,7 @@ body.opening #note { animation: rise .42s cubic-bezier(.2,.9,.25,1.15); }
   position: absolute; right: 12px; bottom: 8px; width: 55%; height: 28px;
   transform: rotate(5deg) skewX(12deg); box-shadow: 0 16px 16px rgba(0,0,0,.5);
 }
-body.glass #curl-shadow, body.flipping #curl-shadow { opacity: 0; }
+body.flipping #curl-shadow { opacity: 0; }
 
 #stack { position: absolute; inset: 0; }
 .page {
@@ -54,8 +53,8 @@ body.glass #curl-shadow, body.flipping #curl-shadow { opacity: 0; }
 .page::after { background-image: var(--mottle-img); opacity: calc(.16 * var(--a)); }
 .page .margin { position: absolute; top: 0; bottom: 0; left: 34px; width: 1.5px; background: var(--margin); opacity: var(--a); }
 .page header {
-  position: relative; height: 46px; flex: none; display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 0 96px 5px 44px; text-shadow: var(--halo); cursor: default;
+  position: relative; height: 46px; flex: none; cursor: grab; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 0 96px 5px 44px; text-shadow: var(--halo);
 }
 .page .title { font: 20px/1 var(--hand); }
 .page .label { font-size: 10px; opacity: .65; margin-top: 3px; white-space: nowrap; }
@@ -72,7 +71,7 @@ body.glass #curl-shadow, body.flipping #curl-shadow { opacity: 0; }
   position: absolute; right: 0; bottom: 0; width: 24px; height: 24px; pointer-events: none; opacity: var(--a);
   background: linear-gradient(to bottom right, var(--flapA) 0%, var(--flapB) 49%, transparent 50%);
 }
-body.flipping #dog-ear, body.clear #dog-ear { display: none; }
+body.flipping #dog-ear { display: none; }
 
 #flap-wrap { position: absolute; inset: 0; pointer-events: none; filter: drop-shadow(-2px 3px 5px rgba(0,0,0,.38)); display: none; }
 body.flipping #flap-wrap { display: block; }
@@ -96,20 +95,11 @@ body.flipping #flap-wrap { display: block; }
 
 /* ---------- Chân giấy ---------- */
 #footer {
+  cursor: grab;
   position: absolute; left: 44px; right: 32px; bottom: 8px; display: flex; flex-direction: column; gap: 5px;
   color: var(--ink); text-shadow: var(--halo); transition: opacity .15s;
 }
 body.flipping #controls, body.flipping #footer { opacity: 0; pointer-events: none; }
-#opacity-row { display: none; align-items: center; gap: 8px; font: 14px var(--hand); }
-body.glass #opacity-row { display: flex; }
-#opacity-row input { flex: 1; -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; }
-#opacity-row input::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: currentColor; opacity: .9; box-shadow: 0 0 2px rgba(255,255,255,.6); }
-#opacity-row input::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, #fff6d0 0%, #e4b95a 42%, #a77a2c 80%, #6e4f18 100%);
-  box-shadow: 0 1px 3px rgba(40,25,5,.5), 0 0 0 1px rgba(80,55,15,.5);
-}
-#opacity-val { width: 30px; text-align: right; }
 #footer .row { display: flex; align-items: center; gap: 6px; }
 #papers { display: flex; gap: 6px; }
 .scrap { width: 18px; height: 14px; border-radius: 1px; padding: 0; cursor: pointer; border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: transform .15s; }
@@ -157,8 +147,9 @@ body.collapsed #through-pill { display: none; }
 
 /* ---------- Tab thu nhỏ ---------- */
 #peek {
+  cursor: grab;
   position: absolute; right: 16px; bottom: 0; width: 176px; height: 46px; border: 0; border-radius: 3px 3px 0 0;
-  padding: 0 10px 5px 0; display: none; align-items: center; cursor: pointer; overflow: hidden; color: var(--ink);
+  padding: 0 10px 5px 0; display: none; align-items: center; overflow: hidden; color: var(--ink);
   background: var(--paper-solid, #f7eed4);
   transform: rotate(1.2deg) translateY(6px); transform-origin: bottom right;
   box-shadow: 0 -1px 0 rgba(255,255,255,.5) inset, 0 -6px 16px rgba(0,0,0,.4);
@@ -181,3 +172,6 @@ body.collapsed #peek { display: flex; animation: peekIn .35s cubic-bezier(.2,.9,
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Đang kéo di chuyển cửa sổ */
+body.moving, body.moving * { cursor: grabbing !important; }

@@ -1,6 +1,6 @@
 [package]
 name = "note"
-version = "0.1.1"
+version = "0.1.2"
 description = "Giấy nháp ghim góc màn hình"
 authors = ["Hoàng"]
 edition = "2021"

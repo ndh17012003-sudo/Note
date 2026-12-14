@@ -1,6 +1,6 @@
 # Note
 
-Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh như giấy thật, lật trang bằng góc giấy, trong suốt hoàn toàn và cho chuột đi xuyên qua để dùng các ứng dụng phía sau.
+Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh như giấy thật, lật trang bằng góc giấy, kéo đi đâu cũng được, và cho chuột đi xuyên qua để dùng các ứng dụng phía sau.
 
 ![Biểu tượng](src-tauri/icons/128x128.png)
 
@@ -19,11 +19,10 @@ Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh nh�
 | Viết ghi chú | Gõ thẳng lên giấy. Mọi thứ tự lưu ngay, không cần bấm lưu. |
 | Lật sang tờ sau | Nắm góc dưới bên phải kéo sang trái, hoặc chạm nhẹ vào góc, hoặc `Ctrl+PageDown`. Lật qua tờ cuối sẽ có tờ mới. |
 | Lật về tờ trước | Nắm góc dưới bên trái kéo sang phải, hoặc `Ctrl+PageUp`. |
-| Trong suốt | Núm giọt nước hoặc `Ctrl+Alt+T`. Kéo thanh độ đục từ 0% (chỉ còn chữ) đến 90%. |
 | Thao tác xuyên qua | Núm con trỏ hoặc `Ctrl+Alt+X`. Chuột đi thẳng xuống ứng dụng phía sau. Bấm `Ctrl+Alt+X` lần nữa để tắt. |
 | Cất xuống / mở lại | Núm mũi tên hoặc `Ctrl+Alt+N`. Tờ giấy thu thành một tab nhỏ ở góc. |
 | Đổi loại giấy | Bấm các mẩu giấy ở chân trang: vở kem, kraft, bạc hà, hồng, bảng phấn. |
-| Di chuyển | Kéo phần tiêu đề "Giấy nháp". Menu ở khay hệ thống có mục "Về góc phải dưới". |
+| Di chuyển | Nắm tiêu đề, chân trang hoặc tab thu nhỏ rồi kéo đi. Note nhớ chỗ bạn đặt, kể cả sau khi tắt máy. Menu ở khay hệ thống có mục "Về góc phải dưới". |
 | Thoát / tắt tự khởi động | Chuột phải biểu tượng Note ở khay hệ thống (góc phải taskbar). |
 
 Dữ liệu nằm ở `%APPDATA%\io.github.ndh17012003.note\notes.json`.
@@ -38,7 +37,7 @@ npm run dev     # chạy thử
 npm run build   # tạo bộ cài trong src-tauri/target/release/bundle
 ```
 
-Giao diện là HTML/CSS/JS thuần trong `src/`, phần hệ thống (cửa sổ trong suốt, xuyên chuột, phím tắt, khay hệ thống, tự khởi động, lưu file) ở `src-tauri/src/lib.rs`. Có thể mở `src/index.html` trực tiếp trong trình duyệt để xem giao diện (khi đó dữ liệu lưu trong localStorage).
+Giao diện là HTML/CSS/JS thuần trong `src/`, phần hệ thống (cửa sổ, xuyên chuột, nhớ vị trí, phím tắt, khay hệ thống, tự khởi động, lưu file) ở `src-tauri/src/lib.rs`. Có thể mở `src/index.html` trực tiếp trong trình duyệt để xem giao diện (khi đó dữ liệu lưu trong localStorage).
 
 ## Phát hành bản mới
 

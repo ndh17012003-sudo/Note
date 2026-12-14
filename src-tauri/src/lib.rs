@@ -1,4 +1,11 @@
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Mutex,
+    },
+};
 
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -20,6 +27,10 @@ struct AppState {
     collapsed: Mutex<bool>,
     tray_through: Mutex<Option<CheckMenuItem<Wry>>>,
     tray_autostart: Mutex<Option<CheckMenuItem<Wry>>>,
+    /// Đang tự đổi kích thước/vị trí (thu nhỏ, mở lại): không coi là người dùng kéo.
+    adjusting: AtomicBool,
+    /// Đếm số lần di chuyển, để chỉ ghi vị trí khi người dùng đã thả tay.
+    move_gen: AtomicU64,
 }
 
 fn data_dir(app: &AppHandle) -> PathBuf {
@@ -76,7 +87,8 @@ fn set_collapsed(app: AppHandle, collapsed: bool) {
     *app.state::<AppState>().collapsed.lock().unwrap() = collapsed;
     if let Some(w) = main_window(&app) {
         let size = if collapsed { PEEK_SIZE } else { FULL_SIZE };
-        resize_keep_bottom_right(&w, size);
+        with_adjusting(&w, || resize_keep_bottom_right(&w, size));
+        save_anchor(&w);
     }
 }
 
@@ -119,7 +131,102 @@ fn resize_keep_bottom_right(w: &WebviewWindow, size: (f64, f64)) {
     let _ = w.set_size(new);
     let _ = w.set_min_size(Some(new));
     let _ = w.set_max_size(Some(new));
-    let _ = w.set_position(PhysicalPosition::new(right - new.width as i32, bottom - new.height as i32));
+    let (x, y) = clamp_to_screen(w, right - new.width as i32, bottom - new.height as i32, new);
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+}
+
+/// Giữ cửa sổ nằm trọn trong vùng làm việc của màn hình đang chứa nó.
+fn clamp_to_screen(w: &WebviewWindow, x: i32, y: i32, size: PhysicalSize<u32>) -> (i32, i32) {
+    let Some(area) = work_area_at(w, x + size.width as i32 / 2, y + size.height as i32 / 2) else {
+        return (x, y);
+    };
+    let (ax, ay) = (area.position.x, area.position.y);
+    let (aw, ah) = (area.size.width as i32, area.size.height as i32);
+    let cx = x.min(ax + aw - size.width as i32).max(ax);
+    let cy = y.min(ay + ah - size.height as i32).max(ay);
+    (cx, cy)
+}
+
+/// Vùng làm việc của màn hình chứa điểm (x, y); không có thì màn hình gần nhất / màn hình chính.
+fn work_area_at(w: &WebviewWindow, x: i32, y: i32) -> Option<tauri::PhysicalRect<i32, u32>> {
+    let monitors = w.available_monitors().ok()?;
+    let inside = monitors.iter().find(|m| {
+        let a = m.work_area();
+        x >= a.position.x
+            && y >= a.position.y
+            && x < a.position.x + a.size.width as i32
+            && y < a.position.y + a.size.height as i32
+    });
+    let m = match inside {
+        Some(m) => m.clone(),
+        None => w.primary_monitor().ok().flatten().or_else(|| monitors.first().cloned())?,
+    };
+    Some(*m.work_area())
+}
+
+fn with_adjusting(w: &WebviewWindow, f: impl FnOnce()) {
+    let state = w.app_handle().state::<AppState>();
+    state.adjusting.store(true, Ordering::SeqCst);
+    f();
+    // Sự kiện "Moved" có thể đến trễ một chút sau khi đặt vị trí.
+    let app = w.app_handle().clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        app.state::<AppState>().adjusting.store(false, Ordering::SeqCst);
+    });
+}
+
+/// Lưu góc phải dưới của cửa sổ (toạ độ màn hình) để lần sau mở đúng chỗ cũ.
+fn save_anchor(w: &WebviewWindow) {
+    let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else { return };
+    if size.width == 0 || size.height == 0 {
+        return;
+    }
+    let anchor = serde_json::json!({
+        "right": pos.x + size.width as i32,
+        "bottom": pos.y + size.height as i32,
+        "collapsed": *w.app_handle().state::<AppState>().collapsed.lock().unwrap(),
+    });
+    let dir = data_dir(w.app_handle());
+    let _ = fs::create_dir_all(&dir);
+    let _ = fs::write(dir.join("position.json"), anchor.to_string());
+}
+
+/// Đặt cửa sổ về vị trí đã lưu. Trả về false nếu chưa lưu hoặc vị trí cũ không còn trên màn hình nào.
+fn restore_anchor(w: &WebviewWindow) -> bool {
+    let Ok(text) = fs::read_to_string(data_dir(w.app_handle()).join("position.json")) else { return false };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return false };
+    let (Some(right), Some(bottom)) = (v["right"].as_i64(), v["bottom"].as_i64()) else { return false };
+    let (right, bottom) = (right as i32, bottom as i32);
+    // Góc phải dưới (lùi vào một chút) phải nằm trên một màn hình đang cắm.
+    let Ok(monitors) = w.available_monitors() else { return false };
+    let on_screen = monitors.iter().any(|m| {
+        let a = m.work_area();
+        let (px, py) = (right - 20, bottom - 20);
+        px >= a.position.x
+            && py >= a.position.y
+            && px < a.position.x + a.size.width as i32
+            && py < a.position.y + a.size.height as i32
+    });
+    if !on_screen {
+        return false;
+    }
+    let scale = w.scale_factor().unwrap_or(1.0);
+    // Đặt theo đúng kích thước lúc tắt (tab hay tờ giấy), để góc phải dưới khớp chỗ cũ.
+    let collapsed = v["collapsed"].as_bool().unwrap_or(false);
+    let logical = if collapsed { PEEK_SIZE } else { FULL_SIZE };
+    let size = PhysicalSize::new((logical.0 * scale).round() as u32, (logical.1 * scale).round() as u32);
+    if collapsed {
+        *w.app_handle().state::<AppState>().collapsed.lock().unwrap() = true;
+        let _ = w.set_min_size(None::<PhysicalSize<u32>>);
+        let _ = w.set_max_size(None::<PhysicalSize<u32>>);
+        let _ = w.set_size(size);
+        let _ = w.set_min_size(Some(size));
+        let _ = w.set_max_size(Some(size));
+    }
+    let (x, y) = clamp_to_screen(w, right - size.width as i32, bottom - size.height as i32, size);
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+    true
 }
 
 /// Đặt cửa sổ vào góc phải dưới của vùng làm việc (phía trên thanh taskbar).
@@ -164,13 +271,12 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let show = MenuItem::with_id(app, "toggle", "Hiện / ẩn tờ giấy", true, Some("Ctrl+Alt+N"))?;
     let through = CheckMenuItem::with_id(app, "through", "Thao tác xuyên qua", true, false, Some("Ctrl+Alt+X"))?;
-    let glass = MenuItem::with_id(app, "glass", "Bật / tắt trong suốt", true, Some("Ctrl+Alt+T"))?;
     let corner = MenuItem::with_id(app, "corner", "Về góc phải dưới", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Khởi động cùng Windows", true, autostart_on, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát Note", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &through, &glass, &corner, &sep1, &autostart, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &through, &corner, &sep1, &autostart, &sep2, &quit])?;
 
     let state = app.state::<AppState>();
     *state.tray_through.lock().unwrap() = Some(through);
@@ -183,13 +289,10 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle" => toggle_window(app),
             "through" => toggle_click_through(app),
-            "glass" => {
-                show_window(app);
-                let _ = app.emit("toggle-glass", ());
-            }
             "corner" => {
                 if let Some(w) = main_window(app) {
-                    place_bottom_right(&w);
+                    with_adjusting(&w, || place_bottom_right(&w));
+                    save_anchor(&w);
                 }
                 show_window(app);
             }
@@ -233,7 +336,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let toggle_through = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
-    let toggle_glass = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT);
     let toggle_note = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
 
     tauri::Builder::default()
@@ -253,8 +355,6 @@ pub fn run() {
                     }
                     if shortcut == &toggle_through {
                         toggle_click_through(app);
-                    } else if shortcut == &toggle_glass {
-                        let _ = app.emit("toggle-glass", ());
                     } else if shortcut == &toggle_note {
                         let visible = main_window(app)
                             .map(|w| w.is_visible().unwrap_or(false))
@@ -288,7 +388,7 @@ pub fn run() {
                 let _ = fs::write(&marker, "1");
             }
 
-            for sc in [toggle_through, toggle_glass, toggle_note] {
+            for sc in [toggle_through, toggle_note] {
                 if let Err(e) = app.global_shortcut().register(sc) {
                     eprintln!("Không đăng ký được phím tắt: {e}");
                 }
@@ -301,16 +401,40 @@ pub fn run() {
                 let full = PhysicalSize::new((FULL_SIZE.0 * scale).round() as u32, (FULL_SIZE.1 * scale).round() as u32);
                 let _ = w.set_min_size(Some(full));
                 let _ = w.set_max_size(Some(full));
-                place_bottom_right(&w);
+                with_adjusting(&w, || {
+                    if !restore_anchor(&w) {
+                        place_bottom_right(&w);
+                    }
+                });
                 let _ = w.show();
             }
             Ok(())
         })
         .on_window_event(|window, event| {
             // Alt+F4 chỉ ẩn tờ giấy, không thoát app. Thoát bằng icon ở khay hệ thống.
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                // Người dùng kéo tờ giấy đi chỗ khác: nhớ vị trí, ghi file khi đã thả tay.
+                tauri::WindowEvent::Moved(_) => {
+                    let app = window.app_handle().clone();
+                    let state = app.state::<AppState>();
+                    if state.adjusting.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let gen = state.move_gen.fetch_add(1, Ordering::SeqCst) + 1;
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                        if app.state::<AppState>().move_gen.load(Ordering::SeqCst) == gen {
+                            if let Some(w) = main_window(&app) {
+                                save_anchor(&w);
+                            }
+                        }
+                    });
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

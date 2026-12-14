@@ -27,7 +27,7 @@ const WELCOME = [
   'Chào mừng đến với Note!',
   '– Gõ gì cũng được, tự lưu ngay.',
   '– Kéo góc dưới phải để lật tờ.',
-  '– Ctrl+Alt+T: trong suốt',
+  '– Kéo tiêu đề để di chuyển tờ giấy.',
   '– Ctrl+Alt+X: thao tác xuyên qua',
   '– Ctrl+Alt+N: cất / mở tờ giấy'
 ].join('\n');
@@ -36,7 +36,7 @@ const $ = (id) => document.getElementById(id);
 const body = document.body;
 
 /* ---------- Trạng thái ---------- */
-let st = { v: 1, pages: [{ text: WELCOME, created: Date.now() }], cur: 0, paper: 0, glass: false, opacity: 0, collapsed: false };
+let st = { v: 1, pages: [{ text: WELCOME, created: Date.now() }], cur: 0, paper: 0, collapsed: false };
 let through = false;
 let flip = null;            // null | 'fwd' | 'back'
 let P = { ...CORNER };      // điểm góc giấy đang bị kéo, toạ độ trong tờ giấy
@@ -80,25 +80,15 @@ function fmtDate(t) {
 
 function applyTheme() {
   const p = PAPERS[st.paper];
-  const a = st.glass ? st.opacity / 100 : 1;
   const r = document.documentElement.style;
-  r.setProperty('--paper', `rgba(${p.rgb.join(',')},${a})`);
+  r.setProperty('--paper', `rgb(${p.rgb.join(',')})`);
   r.setProperty('--paper-solid', `rgb(${p.rgb.join(',')})`);
   r.setProperty('--ink', p.ink);
-  r.setProperty('--a', a);
-  r.setProperty('--line', a < .08 ? 'transparent' : `rgba(${p.line[0]},${p.line[1]},${p.line[2]},${p.line[3] * Math.max(a, .35)})`);
+  r.setProperty('--line', `rgba(${p.line.join(',')})`);
   r.setProperty('--margin', p.margin);
-  r.setProperty('--grain', ((p.dark ? .5 : .28) * a).toFixed(3));
+  r.setProperty('--grain', p.dark ? .5 : .28);
   r.setProperty('--flapA', p.a);
   r.setProperty('--flapB', p.b);
-  r.setProperty('--halo', st.glass && a < .5
-    ? (p.dark ? '0 0 1px #000,0 0 2px #000,0 0 4px rgba(0,0,0,.8)' : '0 0 1px #fff,0 0 2px #fff,0 0 3px #fff,0 0 5px rgba(255,255,255,.7)')
-    : 'none');
-  body.classList.toggle('glass', st.glass);
-  body.classList.toggle('clear', st.glass && a < .1);
-  $('btn-glass').classList.toggle('on', st.glass);
-  $('opacity').value = st.opacity;
-  $('opacity-val').textContent = st.opacity + '%';
   [...$('papers').children].forEach((b, i) => b.classList.toggle('on', i === st.paper));
 }
 
@@ -116,8 +106,8 @@ function pageEl(i, editable) {
   el.className = 'page';
   el.innerHTML =
     '<div class="margin"></div>' +
-    '<header data-tauri-drag-region><span class="title" data-tauri-drag-region>Giấy nháp</span>' +
-    '<span class="label" data-tauri-drag-region></span></header>' +
+    '<header><span class="title">Giấy nháp</span>' +
+    '<span class="label"></span></header>' +
     '<textarea spellcheck="false" aria-label="Nội dung ghi chú" placeholder="Tờ mới tinh…"></textarea>' +
     '<div class="shade"></div>';
   el.querySelector('.label').textContent = 'Tờ ' + (i + 1) + ' · ' + fmtDate(page.created);
@@ -203,11 +193,10 @@ function drawFlip() {
   const g1 = gline({ x: -n.x, y: -n.y }), t0 = g1.t(M), t1 = g1.t(P);
   flap.style.clipPath = polyCss(flapPoly);
   flap.style.background = `linear-gradient(${g1.deg.toFixed(1)}deg, ${p.b} ${t0.toFixed(1)}%, ${p.a} ${(t0 + (t1 - t0) * .22).toFixed(1)}%, ${p.back} ${t1.toFixed(1)}%)`;
-  const a = st.glass ? Math.max(st.opacity / 100, .25) : 1;
-  $('flap-wrap').style.opacity = (a * Math.max(0, Math.min(1, (P.x + W + 44) / (W * .55)))).toFixed(3);
+  $('flap-wrap').style.opacity = Math.max(0, Math.min(1, (P.x + W + 44) / (W * .55))).toFixed(3);
 
   const g2 = gline(n), u0 = g2.t(M);
-  layers.shade.style.background = `linear-gradient(${g2.deg.toFixed(1)}deg, rgba(0,0,0,${(.38 * a).toFixed(2)}) ${u0.toFixed(1)}%, rgba(0,0,0,0) ${(u0 + 9).toFixed(1)}%)`;
+  layers.shade.style.background = `linear-gradient(${g2.deg.toFixed(1)}deg, rgba(0,0,0,.38) ${u0.toFixed(1)}%, rgba(0,0,0,0) ${(u0 + 9).toFixed(1)}%)`;
   layers.shade.style.clipPath = polyCss(cut);
 }
 
@@ -276,10 +265,10 @@ function dragPoint(e) {
 }
 
 function onGrabDown(e, mode) {
-  if (flip || (mode === 'back' && st.cur === 0) || e.button !== 0) return;
+  if (drag || flip || (mode === 'back' && st.cur === 0) || e.button !== 0) return;
   e.preventDefault();
   cancelAnimationFrame(raf);
-  e.currentTarget.setPointerCapture(e.pointerId);
+  if (e.pointerId !== undefined) { try { e.currentTarget.setPointerCapture(e.pointerId); } catch {} }
   drag = { mode, x0: e.clientX, y0: e.clientY, moved: false };
   startFlip(mode, mode === 'fwd' ? CORNER : dragPoint(e));
 }
@@ -303,6 +292,7 @@ function onGrabUp() {
 for (const [id, mode] of [['grab-next', 'fwd'], ['grab-prev', 'back']]) {
   const g = $(id);
   g.addEventListener('pointerdown', (e) => onGrabDown(e, mode));
+  g.addEventListener('mousedown', (e) => onGrabDown(e, mode)); // khi chỉ còn sự kiện chuột
   g.addEventListener('pointermove', onGrabMove);
   g.addEventListener('pointerup', onGrabUp);
   g.addEventListener('pointercancel', onGrabUp);
@@ -310,13 +300,42 @@ for (const [id, mode] of [['grab-next', 'fwd'], ['grab-prev', 'back']]) {
 // Dự phòng: nếu tay nắm mất "pointer capture", vẫn theo dõi chuột trên cả cửa sổ.
 window.addEventListener('pointermove', (e) => { if (drag && e.target.className !== 'grab') onGrabMove(e); });
 window.addEventListener('pointerup', onGrabUp);
+window.addEventListener('mousemove', (e) => { if (drag && (e.buttons & 1)) onGrabMove(e); });
+window.addEventListener('mouseup', onGrabUp);
 
-/* ---------- Trong suốt / xuyên qua / thu nhỏ ---------- */
-function toggleGlass() {
-  st.glass = !st.glass;
-  applyTheme();
-  scheduleSave();
+/* ---------- Kéo di chuyển tờ giấy (cả khi mở và khi là tab) ---------- */
+const appWindow = TAURI && TAURI.window ? TAURI.window.getCurrentWindow() : null;
+let moveDrag = null;          // { x, y, started }
+let swallowClick = false;     // vừa kéo xong thì không coi là bấm
+const NOT_DRAGGABLE = 'textarea, input, .grab, #controls button, #footer button';
+function onMoveDown(e) {
+  if (e.button !== 0 || flip || drag) return;
+  if (moveDrag && !moveDrag.started && e.timeStamp - moveDrag.t < 200) return; // cùng một lần bấm
+
+  if (e.target.closest(NOT_DRAGGABLE)) return;
+  swallowClick = false;
+  moveDrag = { x: e.screenX, y: e.screenY, t: e.timeStamp, started: false };
 }
+function onMoveMove(e) {
+  if (!moveDrag || moveDrag.started || !(e.buttons & 1)) return;
+  if (Math.hypot(e.screenX - moveDrag.x, e.screenY - moveDrag.y) < 4) return;
+  moveDrag.started = true;
+  swallowClick = true;
+  body.classList.add('moving');
+  if (appWindow) appWindow.startDragging().catch(() => {}).finally(endMove);
+}
+function endMove() { moveDrag = null; body.classList.remove('moving'); }
+// Lắng nghe cả sự kiện chuột lẫn pointer: sau khi hệ điều hành kéo cửa sổ, trình duyệt
+// đôi khi không nhận được lần nhả chuột, nên lần bấm kế tiếp chỉ còn sự kiện chuột.
+for (const t of ['pointerdown', 'mousedown']) {
+  $('note').addEventListener(t, onMoveDown);
+  $('peek').addEventListener(t, onMoveDown);
+}
+window.addEventListener('pointermove', onMoveMove);
+window.addEventListener('mousemove', onMoveMove);
+window.addEventListener('pointerup', () => { if (moveDrag && !moveDrag.started) moveDrag = null; else if (moveDrag) endMove(); });
+
+/* ---------- Xuyên qua / thu nhỏ ---------- */
 
 function setThrough(on) {
   through = on;
@@ -369,13 +388,14 @@ function buildPapers() {
   });
 }
 
-$('btn-glass').addEventListener('click', toggleGlass);
 $('btn-through').addEventListener('click', toggleThrough);
 $('btn-collapse').addEventListener('click', () => setCollapsed(true));
-$('peek').addEventListener('click', () => setCollapsed(false));
+$('peek').addEventListener('click', () => {
+  if (swallowClick) { swallowClick = false; return; }
+  setCollapsed(false);
+});
 $('btn-prev').addEventListener('click', goPrev);
 $('btn-next').addEventListener('click', goNext);
-$('opacity').addEventListener('input', (e) => { st.opacity = Number(e.target.value); applyTheme(); scheduleSave(); });
 
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey && e.key === 'PageDown') { e.preventDefault(); goNext(); }
@@ -391,13 +411,11 @@ window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
   buildIdle();
   if (listen) {
     await listen('click-through', (ev) => setThrough(!!ev.payload));
-    await listen('toggle-glass', () => toggleGlass());
     await listen('toggle-collapse', () => setCollapsed(!st.collapsed));
     await listen('before-quit', () => saveNow());
     setThrough(await invoke('get_click_through'));
   }
-  if (st.collapsed) {
-    if (invoke) await invoke('set_collapsed', { collapsed: true });
-    body.classList.add('collapsed');
-  }
+  // Luôn báo kích thước đúng cho cửa sổ (tab hay tờ giấy), kể cả khi khớp sẵn.
+  if (invoke) await invoke('set_collapsed', { collapsed: !!st.collapsed });
+  if (st.collapsed) body.classList.add('collapsed');
 })();
