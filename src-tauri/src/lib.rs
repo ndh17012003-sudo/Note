@@ -35,7 +35,14 @@ fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
 /// Đọc dữ liệu ghi chú đã lưu (chuỗi JSON do giao diện tự định nghĩa).
 #[tauri::command]
 fn load_data(app: AppHandle) -> Option<String> {
-    fs::read_to_string(data_dir(&app).join("notes.json")).ok()
+    let dir = data_dir(&app);
+    let valid = |name: &str| {
+        fs::read_to_string(dir.join(name))
+            .ok()
+            .filter(|s| serde_json::from_str::<serde_json::Value>(s).is_ok())
+    };
+    // File chính hỏng (ví dụ mất điện khi đang ghi) thì dùng bản sao lưu.
+    valid("notes.json").or_else(|| valid("notes.bak.json"))
 }
 
 /// Lưu dữ liệu: ghi ra file tạm rồi đổi tên, để không bao giờ mất dữ liệu nếu tắt máy giữa chừng.
@@ -43,9 +50,14 @@ fn load_data(app: AppHandle) -> Option<String> {
 fn save_data(app: AppHandle, data: String) -> Result<(), String> {
     let dir = data_dir(&app);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join("notes.json");
     let tmp = dir.join("notes.json.tmp");
     fs::write(&tmp, data).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, dir.join("notes.json")).map_err(|e| e.to_string())
+    // Giữ lại bản trước đó để phòng khi file chính bị hỏng.
+    if file.exists() {
+        let _ = fs::copy(&file, dir.join("notes.bak.json"));
+    }
+    fs::rename(&tmp, &file).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -99,7 +111,13 @@ fn resize_keep_bottom_left(w: &WebviewWindow, size: (f64, f64)) {
     };
     let new = PhysicalSize::new((size.0 * scale).round() as u32, (size.1 * scale).round() as u32);
     let bottom = pos.y + old.height as i32;
+    // Cửa sổ để "resizable" nhưng khoá cứng bằng min = max, vì một số hệ thống bỏ qua
+    // set_size khi cửa sổ khoá kích thước. Người dùng vẫn không kéo giãn được.
+    let _ = w.set_min_size(None::<PhysicalSize<u32>>);
+    let _ = w.set_max_size(None::<PhysicalSize<u32>>);
     let _ = w.set_size(new);
+    let _ = w.set_min_size(Some(new));
+    let _ = w.set_max_size(Some(new));
     let _ = w.set_position(PhysicalPosition::new(pos.x, bottom - new.height as i32));
 }
 
@@ -113,12 +131,12 @@ fn place_bottom_left(w: &WebviewWindow) {
     let Some(m) = monitor else { return };
     let scale = m.scale_factor();
     let area = m.work_area();
-    let size = w.outer_size().unwrap_or(PhysicalSize::new(
-        (FULL_SIZE.0 * scale) as u32,
-        (FULL_SIZE.1 * scale) as u32,
-    ));
+    // Không dựa vào outer_size(): trước khi cửa sổ hiện lần đầu, một số hệ thống trả về 0.
+    let collapsed = *w.app_handle().state::<AppState>().collapsed.lock().unwrap();
+    let logical = if collapsed { PEEK_SIZE } else { FULL_SIZE };
+    let height = (logical.1 * scale).round() as i32;
     let x = area.position.x + (LEFT_MARGIN * scale) as i32;
-    let y = area.position.y + area.size.height as i32 - size.height as i32;
+    let y = area.position.y + area.size.height as i32 - height;
     let _ = w.set_position(PhysicalPosition::new(x, y));
 }
 
@@ -183,8 +201,13 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 }
             }
             "quit" => {
+                // Cho giao diện kịp lưu nốt những gì vừa gõ rồi mới thoát.
                 let _ = app.emit("before-quit", ());
-                app.exit(0);
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    app.exit(0);
+                });
             }
             _ => {}
         })
@@ -272,6 +295,10 @@ pub fn run() {
             setup_tray(&handle)?;
 
             if let Some(w) = main_window(&handle) {
+                let scale = w.scale_factor().unwrap_or(1.0);
+                let full = PhysicalSize::new((FULL_SIZE.0 * scale).round() as u32, (FULL_SIZE.1 * scale).round() as u32);
+                let _ = w.set_min_size(Some(full));
+                let _ = w.set_max_size(Some(full));
                 place_bottom_left(&w);
                 let _ = w.show();
             }

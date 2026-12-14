@@ -103,7 +103,13 @@ body.flipping #flap-wrap { display: block; }
 body.flipping #controls, body.flipping #footer { opacity: 0; pointer-events: none; }
 #opacity-row { display: none; align-items: center; gap: 10px; font: 18px var(--hand); }
 body.glass #opacity-row { display: flex; }
-#opacity-row input { flex: 1; accent-color: #8a5a1c; }
+#opacity-row input { flex: 1; -webkit-appearance: none; appearance: none; height: 22px; background: transparent; cursor: pointer; }
+#opacity-row input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: currentColor; opacity: .9; box-shadow: 0 0 2px rgba(255,255,255,.6); }
+#opacity-row input::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #fff6d0 0%, #e4b95a 42%, #a77a2c 80%, #6e4f18 100%);
+  box-shadow: 0 1px 3px rgba(40,25,5,.5), 0 0 0 1px rgba(80,55,15,.5);
+}
 #opacity-val { width: 38px; text-align: right; }
 #footer .row { display: flex; align-items: center; gap: 10px; }
 #papers { display: flex; gap: 9px; }

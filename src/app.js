@@ -185,6 +185,7 @@ function drawFlip() {
   const d = { x: W - P.x, y: H - P.y }, len = Math.hypot(d.x, d.y);
   if (len < 1) {
     layers.top.style.clipPath = 'none';
+    layers.under.style.clipPath = 'polygon(0 0,0 0,0 0)';
     layers.shade.style.background = 'none';
     flap.style.clipPath = 'polygon(0 0,0 0,0 0)';
     return;
@@ -197,6 +198,8 @@ function drawFlip() {
   const flapPoly = cut.map((X) => { const k = 2 * side(X); return { x: X.x - k * n.x, y: X.y - k * n.y }; });
 
   layers.top.style.clipPath = polyCss(keep);
+  // Tờ dưới chỉ lộ ra ở phần đã bị lật lên (quan trọng khi giấy trong suốt).
+  layers.under.style.clipPath = polyCss(cut);
 
   const g1 = gline({ x: -n.x, y: -n.y }), t0 = g1.t(M), t1 = g1.t(P);
   flap.style.clipPath = polyCss(flapPoly);
@@ -332,6 +335,8 @@ async function setCollapsed(collapsed) {
   st.collapsed = collapsed;
   scheduleSave();
   if (collapsed) {
+    // Tab thu nhỏ phải bấm được, nên tắt xuyên qua khi cất tờ giấy.
+    if (through) { setThrough(false); if (invoke) await invoke('set_click_through', { on: false }); }
     body.classList.add('closing');
     await new Promise((r) => setTimeout(r, 240));
     if (invoke) await invoke('set_collapsed', { collapsed: true });
