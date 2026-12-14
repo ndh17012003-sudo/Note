@@ -26,9 +26,9 @@ button:focus-visible, textarea:focus-visible { outline: 2px solid #e0a83c; outli
 
 /* ---------- Tờ giấy ---------- */
 #note {
-  position: absolute; right: 22px; bottom: 26px; width: 280px; height: 340px;
+  position: absolute; right: 26px; bottom: 30px; width: 280px; height: 340px;
   transform: rotate(1deg); transform-origin: 50% 100%;
-  filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)) drop-shadow(0 14px 18px rgba(0,0,0,.35));
+  filter: drop-shadow(0 .5px 1px rgba(0,0,0,.32)) drop-shadow(0 3px 4px rgba(0,0,0,.16)) drop-shadow(0 8px 9px rgba(0,0,0,.12));
   transition: transform .32s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
 }
 body.collapsed #note { display: none; }
@@ -37,8 +37,8 @@ body.opening #note { animation: rise .42s cubic-bezier(.2,.9,.25,1.15); }
 @keyframes rise { from { transform: rotate(1deg) translateY(50px); opacity: 0; } }
 
 #curl-shadow {
-  position: absolute; right: 12px; bottom: 8px; width: 55%; height: 28px;
-  transform: rotate(5deg) skewX(12deg); box-shadow: 0 16px 16px rgba(0,0,0,.5);
+  position: absolute; right: 14px; bottom: 6px; width: 45%; height: 20px; border-radius: 50%;
+  transform: rotate(3deg); box-shadow: 0 5px 7px rgba(0,0,0,.18);
 }
 body.flipping #curl-shadow { opacity: 0; }
 
@@ -54,7 +54,7 @@ body.flipping #curl-shadow { opacity: 0; }
 .page .margin { position: absolute; top: 0; bottom: 0; left: 34px; width: 1.5px; background: var(--margin); opacity: var(--a); }
 .page header {
   position: relative; height: 46px; flex: none; cursor: grab; display: flex; flex-direction: column; justify-content: flex-end;
-  padding: 0 96px 5px 44px; text-shadow: var(--halo);
+  padding: 0 64px 5px 44px; text-shadow: var(--halo);
 }
 .page .title { font: 20px/1 var(--hand); }
 .page .label { font-size: 10px; opacity: .65; margin-top: 3px; white-space: nowrap; }
@@ -136,15 +136,6 @@ body.has-prev #grab-prev { display: block; }
   box-shadow: 4px 5px 4px rgba(0,0,0,.45), inset -1px -2px 3px rgba(0,0,0,.25);
 }
 
-/* ---------- Xuyên qua ---------- */
-#through-outline { position: absolute; inset: -5px; border: 1.5px dashed rgba(255,214,140,.9); border-radius: 6px; pointer-events: none; display: none; }
-#through-pill {
-  position: absolute; right: 16px; top: 8px; padding: 4px 10px; background: #2a2118; color: #ffe2a8; font: 14px var(--hand);
-  border-radius: 6px; box-shadow: 0 6px 14px rgba(0,0,0,.4); white-space: nowrap; display: none; z-index: 10;
-}
-body.through #through-outline, body.through #through-pill { display: block; }
-body.collapsed #through-pill { display: none; }
-
 /* ---------- Tab thu nhỏ ---------- */
 #peek {
   cursor: grab;
@@ -152,7 +143,7 @@ body.collapsed #through-pill { display: none; }
   padding: 0 10px 5px 0; display: none; align-items: center; overflow: hidden; color: var(--ink);
   background: var(--paper-solid, #f7eed4);
   transform: rotate(1.2deg) translateY(6px); transform-origin: bottom right;
-  box-shadow: 0 -1px 0 rgba(255,255,255,.5) inset, 0 -6px 16px rgba(0,0,0,.4);
+  box-shadow: 0 -1px 0 rgba(255,255,255,.5) inset, 0 0 1px rgba(0,0,0,.35), 0 -2px 5px rgba(0,0,0,.16), 0 -5px 9px rgba(0,0,0,.1);
   transition: transform .25s cubic-bezier(.2,.8,.2,1.2);
 }
 #peek::before { content: ""; position: absolute; inset: 0; background-image: var(--grain-img); opacity: .3; mix-blend-mode: multiply; pointer-events: none; }

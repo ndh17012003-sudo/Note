@@ -1,6 +1,6 @@
 # Note
 
-Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh như giấy thật, lật trang bằng góc giấy, kéo đi đâu cũng được, và cho chuột đi xuyên qua để dùng các ứng dụng phía sau.
+Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh như giấy thật, lật trang bằng góc giấy, kéo đi đâu cũng được.
 
 ![Biểu tượng](src-tauri/icons/128x128.png)
 
@@ -19,7 +19,6 @@ Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh nh�
 | Viết ghi chú | Gõ thẳng lên giấy. Mọi thứ tự lưu ngay, không cần bấm lưu. |
 | Lật sang tờ sau | Nắm góc dưới bên phải kéo sang trái, hoặc chạm nhẹ vào góc, hoặc `Ctrl+PageDown`. Lật qua tờ cuối sẽ có tờ mới. |
 | Lật về tờ trước | Nắm góc dưới bên trái kéo sang phải, hoặc `Ctrl+PageUp`. |
-| Thao tác xuyên qua | Núm con trỏ hoặc `Ctrl+Alt+X`. Chuột đi thẳng xuống ứng dụng phía sau. Bấm `Ctrl+Alt+X` lần nữa để tắt. |
 | Cất xuống / mở lại | Núm mũi tên hoặc `Ctrl+Alt+N`. Tờ giấy thu thành một tab nhỏ ở góc. |
 | Đổi loại giấy | Bấm các mẩu giấy ở chân trang: vở kem, kraft, bạc hà, hồng, bảng phấn. |
 | Di chuyển | Nắm tiêu đề, chân trang hoặc tab thu nhỏ rồi kéo đi. Note nhớ chỗ bạn đặt, kể cả sau khi tắt máy. Menu ở khay hệ thống có mục "Về góc phải dưới". |
@@ -37,7 +36,7 @@ npm run dev     # chạy thử
 npm run build   # tạo bộ cài trong src-tauri/target/release/bundle
 ```
 
-Giao diện là HTML/CSS/JS thuần trong `src/`, phần hệ thống (cửa sổ, xuyên chuột, nhớ vị trí, phím tắt, khay hệ thống, tự khởi động, lưu file) ở `src-tauri/src/lib.rs`. Có thể mở `src/index.html` trực tiếp trong trình duyệt để xem giao diện (khi đó dữ liệu lưu trong localStorage).
+Giao diện là HTML/CSS/JS thuần trong `src/`, phần hệ thống (cửa sổ, nhớ vị trí, phím tắt, khay hệ thống, tự khởi động, lưu file) ở `src-tauri/src/lib.rs`. Có thể mở `src/index.html` trực tiếp trong trình duyệt để xem giao diện (khi đó dữ liệu lưu trong localStorage).
 
 ## Phát hành bản mới
 

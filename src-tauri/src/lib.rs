@@ -16,16 +16,14 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Kích thước cửa sổ (đơn vị logic) khi mở tờ giấy và khi thu nhỏ thành tab.
-const FULL_SIZE: (f64, f64) = (330.0, 420.0);
+const FULL_SIZE: (f64, f64) = (338.0, 430.0);
 const PEEK_SIZE: (f64, f64) = (210.0, 64.0);
 /// Khoảng cách từ mép phải màn hình.
 const RIGHT_MARGIN: f64 = 6.0;
 
 #[derive(Default)]
 struct AppState {
-    click_through: Mutex<bool>,
     collapsed: Mutex<bool>,
-    tray_through: Mutex<Option<CheckMenuItem<Wry>>>,
     tray_autostart: Mutex<Option<CheckMenuItem<Wry>>>,
     /// Đang tự đổi kích thước/vị trí (thu nhỏ, mở lại): không coi là người dùng kéo.
     adjusting: AtomicBool,
@@ -71,16 +69,6 @@ fn save_data(app: AppHandle, data: String) -> Result<(), String> {
     fs::rename(&tmp, &file).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn set_click_through(app: AppHandle, on: bool) {
-    apply_click_through(&app, on);
-}
-
-#[tauri::command]
-fn get_click_through(app: AppHandle) -> bool {
-    *app.state::<AppState>().click_through.lock().unwrap()
-}
-
 /// Thu nhỏ thành tab hoặc mở lại tờ giấy, giữ nguyên góc phải dưới của cửa sổ.
 #[tauri::command]
 fn set_collapsed(app: AppHandle, collapsed: bool) {
@@ -97,23 +85,6 @@ fn hide_window(app: AppHandle) {
     if let Some(w) = main_window(&app) {
         let _ = w.hide();
     }
-}
-
-fn apply_click_through(app: &AppHandle, on: bool) {
-    let state = app.state::<AppState>();
-    *state.click_through.lock().unwrap() = on;
-    if let Some(w) = main_window(app) {
-        let _ = w.set_ignore_cursor_events(on);
-    }
-    if let Some(item) = state.tray_through.lock().unwrap().as_ref() {
-        let _ = item.set_checked(on);
-    }
-    let _ = app.emit("click-through", on);
-}
-
-fn toggle_click_through(app: &AppHandle) {
-    let on = *app.state::<AppState>().click_through.lock().unwrap();
-    apply_click_through(app, !on);
 }
 
 fn resize_keep_bottom_right(w: &WebviewWindow, size: (f64, f64)) {
@@ -270,16 +241,14 @@ fn toggle_window(app: &AppHandle) {
 fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
     let show = MenuItem::with_id(app, "toggle", "Hiện / ẩn tờ giấy", true, Some("Ctrl+Alt+N"))?;
-    let through = CheckMenuItem::with_id(app, "through", "Thao tác xuyên qua", true, false, Some("Ctrl+Alt+X"))?;
     let corner = MenuItem::with_id(app, "corner", "Về góc phải dưới", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Khởi động cùng Windows", true, autostart_on, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát Note", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&show, &through, &corner, &sep1, &autostart, &sep2, &quit])?;
+    let menu = Menu::with_items(app, &[&show, &corner, &sep1, &autostart, &sep2, &quit])?;
 
     let state = app.state::<AppState>();
-    *state.tray_through.lock().unwrap() = Some(through);
     *state.tray_autostart.lock().unwrap() = Some(autostart);
 
     let mut builder = TrayIconBuilder::with_id("main")
@@ -288,7 +257,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle" => toggle_window(app),
-            "through" => toggle_click_through(app),
             "corner" => {
                 if let Some(w) = main_window(app) {
                     with_adjusting(&w, || place_bottom_right(&w));
@@ -335,7 +303,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let toggle_through = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
     let toggle_note = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
 
     tauri::Builder::default()
@@ -353,9 +320,7 @@ pub fn run() {
                     if event.state() != ShortcutState::Pressed {
                         return;
                     }
-                    if shortcut == &toggle_through {
-                        toggle_click_through(app);
-                    } else if shortcut == &toggle_note {
+                    if shortcut == &toggle_note {
                         let visible = main_window(app)
                             .map(|w| w.is_visible().unwrap_or(false))
                             .unwrap_or(false);
@@ -372,8 +337,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
-            set_click_through,
-            get_click_through,
             set_collapsed,
             hide_window
         ])
@@ -388,7 +351,7 @@ pub fn run() {
                 let _ = fs::write(&marker, "1");
             }
 
-            for sc in [toggle_through, toggle_note] {
+            for sc in [toggle_note] {
                 if let Err(e) = app.global_shortcut().register(sc) {
                     eprintln!("Không đăng ký được phím tắt: {e}");
                 }

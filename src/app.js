@@ -28,7 +28,6 @@ const WELCOME = [
   '– Gõ gì cũng được, tự lưu ngay.',
   '– Kéo góc dưới phải để lật tờ.',
   '– Kéo tiêu đề để di chuyển tờ giấy.',
-  '– Ctrl+Alt+X: thao tác xuyên qua',
   '– Ctrl+Alt+N: cất / mở tờ giấy'
 ].join('\n');
 
@@ -37,7 +36,6 @@ const body = document.body;
 
 /* ---------- Trạng thái ---------- */
 let st = { v: 1, pages: [{ text: WELCOME, created: Date.now() }], cur: 0, paper: 0, collapsed: false };
-let through = false;
 let flip = null;            // null | 'fwd' | 'back'
 let P = { ...CORNER };      // điểm góc giấy đang bị kéo, toạ độ trong tờ giấy
 let drag = null, raf = 0;
@@ -335,19 +333,7 @@ window.addEventListener('pointermove', onMoveMove);
 window.addEventListener('mousemove', onMoveMove);
 window.addEventListener('pointerup', () => { if (moveDrag && !moveDrag.started) moveDrag = null; else if (moveDrag) endMove(); });
 
-/* ---------- Xuyên qua / thu nhỏ ---------- */
-
-function setThrough(on) {
-  through = on;
-  body.classList.toggle('through', on);
-  $('btn-through').classList.toggle('on', on);
-}
-
-async function toggleThrough() {
-  const on = !through;
-  setThrough(on);
-  if (invoke) await invoke('set_click_through', { on });
-}
+/* ---------- Thu nhỏ ---------- */
 
 let collapsing = false;
 async function setCollapsed(collapsed) {
@@ -356,8 +342,6 @@ async function setCollapsed(collapsed) {
   st.collapsed = collapsed;
   scheduleSave();
   if (collapsed) {
-    // Tab thu nhỏ phải bấm được, nên tắt xuyên qua khi cất tờ giấy.
-    if (through) { setThrough(false); if (invoke) await invoke('set_click_through', { on: false }); }
     body.classList.add('closing');
     await new Promise((r) => setTimeout(r, 240));
     if (invoke) await invoke('set_collapsed', { collapsed: true });
@@ -388,7 +372,6 @@ function buildPapers() {
   });
 }
 
-$('btn-through').addEventListener('click', toggleThrough);
 $('btn-collapse').addEventListener('click', () => setCollapsed(true));
 $('peek').addEventListener('click', () => {
   if (swallowClick) { swallowClick = false; return; }
@@ -410,10 +393,8 @@ window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
   applyTheme();
   buildIdle();
   if (listen) {
-    await listen('click-through', (ev) => setThrough(!!ev.payload));
     await listen('toggle-collapse', () => setCollapsed(!st.collapsed));
     await listen('before-quit', () => saveNow());
-    setThrough(await invoke('get_click_through'));
   }
   // Luôn báo kích thước đúng cho cửa sổ (tab hay tờ giấy), kể cả khi khớp sẵn.
   if (invoke) await invoke('set_collapsed', { collapsed: !!st.collapsed });
