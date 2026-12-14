@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Note</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="through-pill" role="status">Chuột đang đi xuyên qua · Ctrl+Alt+X để tắt</div>
+
+  <section id="note" aria-label="Tờ giấy ghi chú">
+    <div id="curl-shadow" aria-hidden="true"></div>
+    <div id="stack"></div>
+    <div id="dog-ear" aria-hidden="true"></div>
+
+    <div id="controls">
+      <button class="knob" id="btn-glass" aria-label="Bật/tắt trong suốt" title="Trong suốt (Ctrl+Alt+T)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
+      </button>
+      <button class="knob" id="btn-through" aria-label="Bật thao tác xuyên qua" title="Xuyên qua (Ctrl+Alt+X)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l6 16 2.5-6.5L20 10z"/><path d="M14 14l5 5"/></svg>
+      </button>
+      <button class="knob" id="btn-collapse" aria-label="Cất tờ giấy xuống" title="Cất xuống (Ctrl+Alt+N)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    <div id="footer">
+      <label id="opacity-row">Độ đục
+        <input type="range" id="opacity" min="0" max="90" step="1">
+        <span id="opacity-val">0%</span>
+      </label>
+      <div class="row">
+        <div id="papers" role="group" aria-label="Loại giấy"></div>
+        <div id="pager">
+          <button class="pg" id="btn-prev" aria-label="Tờ trước">‹</button>
+          <span id="page-label">1/1</span>
+          <button class="pg" id="btn-next" aria-label="Tờ sau hoặc tờ mới">›</button>
+        </div>
+        <span id="stamp" aria-hidden="true">ĐÃ LƯU</span>
+      </div>
+    </div>
+
+    <div id="flap-wrap" aria-hidden="true"><div id="flap"></div></div>
+
+    <div class="grab" id="grab-next" title="Kéo góc giấy để lật sang tờ sau"></div>
+    <div class="grab" id="grab-prev" title="Kéo góc trái để lật về tờ trước"></div>
+
+    <div id="pin" aria-hidden="true"></div>
+    <div id="through-outline" aria-hidden="true"></div>
+  </section>
+
+  <button id="peek" aria-label="Mở lại tờ ghi chú">
+    <span class="peek-margin" aria-hidden="true"></span>
+    <span class="peek-pin" aria-hidden="true"></span>
+    <span class="peek-text">
+      <span class="peek-title">Giấy nháp</span>
+      <span class="peek-sub" id="peek-sub">Tờ 1 / 1 · bấm để mở</span>
+    </span>
+    <span class="knob small" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg>
+    </span>
+  </button>
+
+  <script src="app.js"></script>
+</body>
+</html>

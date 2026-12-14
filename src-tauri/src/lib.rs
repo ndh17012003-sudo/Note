@@ -1,0 +1,289 @@
+use std::{fs, path::PathBuf, sync::Mutex};
+
+use tauri::{
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, Wry,
+};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Kích thước cửa sổ (đơn vị logic) khi mở tờ giấy và khi thu nhỏ thành tab.
+const FULL_SIZE: (f64, f64) = (460.0, 570.0);
+const PEEK_SIZE: (f64, f64) = (300.0, 92.0);
+/// Khoảng cách từ mép trái màn hình.
+const LEFT_MARGIN: f64 = 6.0;
+
+#[derive(Default)]
+struct AppState {
+    click_through: Mutex<bool>,
+    collapsed: Mutex<bool>,
+    tray_through: Mutex<Option<CheckMenuItem<Wry>>>,
+    tray_autostart: Mutex<Option<CheckMenuItem<Wry>>>,
+}
+
+fn data_dir(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("note"))
+}
+
+fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("main")
+}
+
+/// Đọc dữ liệu ghi chú đã lưu (chuỗi JSON do giao diện tự định nghĩa).
+#[tauri::command]
+fn load_data(app: AppHandle) -> Option<String> {
+    fs::read_to_string(data_dir(&app).join("notes.json")).ok()
+}
+
+/// Lưu dữ liệu: ghi ra file tạm rồi đổi tên, để không bao giờ mất dữ liệu nếu tắt máy giữa chừng.
+#[tauri::command]
+fn save_data(app: AppHandle, data: String) -> Result<(), String> {
+    let dir = data_dir(&app);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join("notes.json.tmp");
+    fs::write(&tmp, data).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, dir.join("notes.json")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_click_through(app: AppHandle, on: bool) {
+    apply_click_through(&app, on);
+}
+
+#[tauri::command]
+fn get_click_through(app: AppHandle) -> bool {
+    *app.state::<AppState>().click_through.lock().unwrap()
+}
+
+/// Thu nhỏ thành tab hoặc mở lại tờ giấy, giữ nguyên góc trái dưới của cửa sổ.
+#[tauri::command]
+fn set_collapsed(app: AppHandle, collapsed: bool) {
+    *app.state::<AppState>().collapsed.lock().unwrap() = collapsed;
+    if let Some(w) = main_window(&app) {
+        let size = if collapsed { PEEK_SIZE } else { FULL_SIZE };
+        resize_keep_bottom_left(&w, size);
+    }
+}
+
+#[tauri::command]
+fn hide_window(app: AppHandle) {
+    if let Some(w) = main_window(&app) {
+        let _ = w.hide();
+    }
+}
+
+fn apply_click_through(app: &AppHandle, on: bool) {
+    let state = app.state::<AppState>();
+    *state.click_through.lock().unwrap() = on;
+    if let Some(w) = main_window(app) {
+        let _ = w.set_ignore_cursor_events(on);
+    }
+    if let Some(item) = state.tray_through.lock().unwrap().as_ref() {
+        let _ = item.set_checked(on);
+    }
+    let _ = app.emit("click-through", on);
+}
+
+fn toggle_click_through(app: &AppHandle) {
+    let on = *app.state::<AppState>().click_through.lock().unwrap();
+    apply_click_through(app, !on);
+}
+
+fn resize_keep_bottom_left(w: &WebviewWindow, size: (f64, f64)) {
+    let scale = w.scale_factor().unwrap_or(1.0);
+    let (Ok(pos), Ok(old)) = (w.outer_position(), w.outer_size()) else {
+        return;
+    };
+    let new = PhysicalSize::new((size.0 * scale).round() as u32, (size.1 * scale).round() as u32);
+    let bottom = pos.y + old.height as i32;
+    let _ = w.set_size(new);
+    let _ = w.set_position(PhysicalPosition::new(pos.x, bottom - new.height as i32));
+}
+
+/// Đặt cửa sổ vào góc trái dưới của vùng làm việc (phía trên thanh taskbar).
+fn place_bottom_left(w: &WebviewWindow) {
+    let monitor = w
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| w.current_monitor().ok().flatten());
+    let Some(m) = monitor else { return };
+    let scale = m.scale_factor();
+    let area = m.work_area();
+    let size = w.outer_size().unwrap_or(PhysicalSize::new(
+        (FULL_SIZE.0 * scale) as u32,
+        (FULL_SIZE.1 * scale) as u32,
+    ));
+    let x = area.position.x + (LEFT_MARGIN * scale) as i32;
+    let y = area.position.y + area.size.height as i32 - size.height as i32;
+    let _ = w.set_position(PhysicalPosition::new(x, y));
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        let _ = w.show();
+        let _ = w.set_always_on_top(true);
+        let _ = w.set_focus();
+    }
+}
+
+fn toggle_window(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        if w.is_visible().unwrap_or(false) {
+            let _ = w.hide();
+        } else {
+            show_window(app);
+        }
+    }
+}
+
+fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
+    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
+    let show = MenuItem::with_id(app, "toggle", "Hiện / ẩn tờ giấy", true, Some("Ctrl+Alt+N"))?;
+    let through = CheckMenuItem::with_id(app, "through", "Thao tác xuyên qua", true, false, Some("Ctrl+Alt+X"))?;
+    let glass = MenuItem::with_id(app, "glass", "Bật / tắt trong suốt", true, Some("Ctrl+Alt+T"))?;
+    let corner = MenuItem::with_id(app, "corner", "Về góc trái dưới", true, None::<&str>)?;
+    let autostart = CheckMenuItem::with_id(app, "autostart", "Khởi động cùng Windows", true, autostart_on, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Thoát Note", true, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&show, &through, &glass, &corner, &sep1, &autostart, &sep2, &quit])?;
+
+    let state = app.state::<AppState>();
+    *state.tray_through.lock().unwrap() = Some(through);
+    *state.tray_autostart.lock().unwrap() = Some(autostart);
+
+    let mut builder = TrayIconBuilder::with_id("main")
+        .tooltip("Note – giấy nháp")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "toggle" => toggle_window(app),
+            "through" => toggle_click_through(app),
+            "glass" => {
+                show_window(app);
+                let _ = app.emit("toggle-glass", ());
+            }
+            "corner" => {
+                if let Some(w) = main_window(app) {
+                    place_bottom_left(&w);
+                }
+                show_window(app);
+            }
+            "autostart" => {
+                let launcher = app.autolaunch();
+                let on = launcher.is_enabled().unwrap_or(false);
+                let _ = if on { launcher.disable() } else { launcher.enable() };
+                let now = launcher.is_enabled().unwrap_or(!on);
+                if let Some(item) = app.state::<AppState>().tray_autostart.lock().unwrap().as_ref() {
+                    let _ = item.set_checked(now);
+                }
+            }
+            "quit" => {
+                let _ = app.emit("before-quit", ());
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let toggle_through = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyX);
+    let toggle_glass = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT);
+    let toggle_note = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
+
+    tauri::Builder::default()
+        // Mở app lần thứ hai thì chỉ hiện lại tờ giấy đang chạy.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_window(app);
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec!["--autostart"]),
+        ))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if shortcut == &toggle_through {
+                        toggle_click_through(app);
+                    } else if shortcut == &toggle_glass {
+                        let _ = app.emit("toggle-glass", ());
+                    } else if shortcut == &toggle_note {
+                        let visible = main_window(app)
+                            .map(|w| w.is_visible().unwrap_or(false))
+                            .unwrap_or(false);
+                        if visible {
+                            let _ = app.emit("toggle-collapse", ());
+                        } else {
+                            show_window(app);
+                        }
+                    }
+                })
+                .build(),
+        )
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            load_data,
+            save_data,
+            set_click_through,
+            get_click_through,
+            set_collapsed,
+            hide_window
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+
+            // Lần chạy đầu tiên: tự bật khởi động cùng Windows.
+            let marker = data_dir(&handle).join(".first-run-done");
+            if !marker.exists() {
+                let _ = app.autolaunch().enable();
+                let _ = fs::create_dir_all(data_dir(&handle));
+                let _ = fs::write(&marker, "1");
+            }
+
+            for sc in [toggle_through, toggle_glass, toggle_note] {
+                if let Err(e) = app.global_shortcut().register(sc) {
+                    eprintln!("Không đăng ký được phím tắt: {e}");
+                }
+            }
+
+            setup_tray(&handle)?;
+
+            if let Some(w) = main_window(&handle) {
+                place_bottom_left(&w);
+                let _ = w.show();
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Alt+F4 chỉ ẩn tờ giấy, không thoát app. Thoát bằng icon ở khay hệ thống.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("không khởi động được Note");
+}
