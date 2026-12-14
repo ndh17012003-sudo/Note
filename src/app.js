@@ -89,7 +89,6 @@ function applyTheme() {
   r.setProperty('--line', a < .08 ? 'transparent' : `rgba(${p.line[0]},${p.line[1]},${p.line[2]},${p.line[3] * Math.max(a, .35)})`);
   r.setProperty('--margin', p.margin);
   r.setProperty('--grain', ((p.dark ? .5 : .28) * a).toFixed(3));
-  r.setProperty('--blur', st.glass && st.opacity > 0 ? `blur(${(st.opacity / 10).toFixed(1)}px)` : 'none');
   r.setProperty('--flapA', p.a);
   r.setProperty('--flapB', p.b);
   r.setProperty('--halo', st.glass && a < .5
@@ -308,6 +307,9 @@ for (const [id, mode] of [['grab-next', 'fwd'], ['grab-prev', 'back']]) {
   g.addEventListener('pointerup', onGrabUp);
   g.addEventListener('pointercancel', onGrabUp);
 }
+// Dự phòng: nếu tay nắm mất "pointer capture", vẫn theo dõi chuột trên cả cửa sổ.
+window.addEventListener('pointermove', (e) => { if (drag && e.target.className !== 'grab') onGrabMove(e); });
+window.addEventListener('pointerup', onGrabUp);
 
 /* ---------- Trong suốt / xuyên qua / thu nhỏ ---------- */
 function toggleGlass() {
