@@ -10,8 +10,8 @@ const TAURI = window.__TAURI__;
 const invoke = TAURI ? TAURI.core.invoke : null;
 const listen = TAURI ? TAURI.event.listen : null;
 
-const W = 390, H = 470, ANGLE = -1.2 * Math.PI / 180;
-const OFF = { x: -W - 60, y: H - 90 };
+const W = 280, H = 340, ANGLE = 1 * Math.PI / 180;
+const OFF = { x: -W - 44, y: H - 64 };
 const CORNER = { x: W, y: H };
 
 const PAPERS = [
@@ -204,7 +204,7 @@ function drawFlip() {
   flap.style.clipPath = polyCss(flapPoly);
   flap.style.background = `linear-gradient(${g1.deg.toFixed(1)}deg, ${p.b} ${t0.toFixed(1)}%, ${p.a} ${(t0 + (t1 - t0) * .22).toFixed(1)}%, ${p.back} ${t1.toFixed(1)}%)`;
   const a = st.glass ? Math.max(st.opacity / 100, .25) : 1;
-  $('flap-wrap').style.opacity = (a * Math.max(0, Math.min(1, (P.x + W + 60) / (W * .55)))).toFixed(3);
+  $('flap-wrap').style.opacity = (a * Math.max(0, Math.min(1, (P.x + W + 44) / (W * .55)))).toFixed(3);
 
   const g2 = gline(n), u0 = g2.t(M);
   layers.shade.style.background = `linear-gradient(${g2.deg.toFixed(1)}deg, rgba(0,0,0,${(.38 * a).toFixed(2)}) ${u0.toFixed(1)}%, rgba(0,0,0,0) ${(u0 + 9).toFixed(1)}%)`;
@@ -230,7 +230,7 @@ function animateTo(to, done) {
   const dur = Math.max(260, Math.min(560, Math.hypot(to.x - from.x, to.y - from.y) * .75));
   const step = (t) => {
     const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
-    P = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e - Math.sin(k * Math.PI) * 28 };
+    P = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e - Math.sin(k * Math.PI) * 20 };
     drawFlip();
     if (k < 1) raf = requestAnimationFrame(step); else done();
   };
@@ -272,7 +272,7 @@ function localPoint(e) {
 function dragPoint(e) {
   const l = localPoint(e);
   const x = drag.mode === 'fwd' ? l.x : 2 * l.x - W;
-  return { x: Math.max(-W - 60, Math.min(W, x)), y: Math.max(H * .25, Math.min(H + 30, l.y)) };
+  return { x: Math.max(-W - 44, Math.min(W, x)), y: Math.max(H * .25, Math.min(H + 22, l.y)) };
 }
 
 function onGrabDown(e, mode) {

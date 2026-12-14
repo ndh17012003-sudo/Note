@@ -9,10 +9,10 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 /// Kích thước cửa sổ (đơn vị logic) khi mở tờ giấy và khi thu nhỏ thành tab.
-const FULL_SIZE: (f64, f64) = (460.0, 570.0);
-const PEEK_SIZE: (f64, f64) = (300.0, 92.0);
-/// Khoảng cách từ mép trái màn hình.
-const LEFT_MARGIN: f64 = 6.0;
+const FULL_SIZE: (f64, f64) = (330.0, 420.0);
+const PEEK_SIZE: (f64, f64) = (210.0, 64.0);
+/// Khoảng cách từ mép phải màn hình.
+const RIGHT_MARGIN: f64 = 6.0;
 
 #[derive(Default)]
 struct AppState {
@@ -70,13 +70,13 @@ fn get_click_through(app: AppHandle) -> bool {
     *app.state::<AppState>().click_through.lock().unwrap()
 }
 
-/// Thu nhỏ thành tab hoặc mở lại tờ giấy, giữ nguyên góc trái dưới của cửa sổ.
+/// Thu nhỏ thành tab hoặc mở lại tờ giấy, giữ nguyên góc phải dưới của cửa sổ.
 #[tauri::command]
 fn set_collapsed(app: AppHandle, collapsed: bool) {
     *app.state::<AppState>().collapsed.lock().unwrap() = collapsed;
     if let Some(w) = main_window(&app) {
         let size = if collapsed { PEEK_SIZE } else { FULL_SIZE };
-        resize_keep_bottom_left(&w, size);
+        resize_keep_bottom_right(&w, size);
     }
 }
 
@@ -104,13 +104,14 @@ fn toggle_click_through(app: &AppHandle) {
     apply_click_through(app, !on);
 }
 
-fn resize_keep_bottom_left(w: &WebviewWindow, size: (f64, f64)) {
+fn resize_keep_bottom_right(w: &WebviewWindow, size: (f64, f64)) {
     let scale = w.scale_factor().unwrap_or(1.0);
     let (Ok(pos), Ok(old)) = (w.outer_position(), w.outer_size()) else {
         return;
     };
     let new = PhysicalSize::new((size.0 * scale).round() as u32, (size.1 * scale).round() as u32);
     let bottom = pos.y + old.height as i32;
+    let right = pos.x + old.width as i32;
     // Cửa sổ để "resizable" nhưng khoá cứng bằng min = max, vì một số hệ thống bỏ qua
     // set_size khi cửa sổ khoá kích thước. Người dùng vẫn không kéo giãn được.
     let _ = w.set_min_size(None::<PhysicalSize<u32>>);
@@ -118,11 +119,11 @@ fn resize_keep_bottom_left(w: &WebviewWindow, size: (f64, f64)) {
     let _ = w.set_size(new);
     let _ = w.set_min_size(Some(new));
     let _ = w.set_max_size(Some(new));
-    let _ = w.set_position(PhysicalPosition::new(pos.x, bottom - new.height as i32));
+    let _ = w.set_position(PhysicalPosition::new(right - new.width as i32, bottom - new.height as i32));
 }
 
-/// Đặt cửa sổ vào góc trái dưới của vùng làm việc (phía trên thanh taskbar).
-fn place_bottom_left(w: &WebviewWindow) {
+/// Đặt cửa sổ vào góc phải dưới của vùng làm việc (phía trên thanh taskbar).
+fn place_bottom_right(w: &WebviewWindow) {
     let monitor = w
         .primary_monitor()
         .ok()
@@ -134,8 +135,9 @@ fn place_bottom_left(w: &WebviewWindow) {
     // Không dựa vào outer_size(): trước khi cửa sổ hiện lần đầu, một số hệ thống trả về 0.
     let collapsed = *w.app_handle().state::<AppState>().collapsed.lock().unwrap();
     let logical = if collapsed { PEEK_SIZE } else { FULL_SIZE };
+    let width = (logical.0 * scale).round() as i32;
     let height = (logical.1 * scale).round() as i32;
-    let x = area.position.x + (LEFT_MARGIN * scale) as i32;
+    let x = area.position.x + area.size.width as i32 - width - (RIGHT_MARGIN * scale) as i32;
     let y = area.position.y + area.size.height as i32 - height;
     let _ = w.set_position(PhysicalPosition::new(x, y));
 }
@@ -163,7 +165,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "toggle", "Hiện / ẩn tờ giấy", true, Some("Ctrl+Alt+N"))?;
     let through = CheckMenuItem::with_id(app, "through", "Thao tác xuyên qua", true, false, Some("Ctrl+Alt+X"))?;
     let glass = MenuItem::with_id(app, "glass", "Bật / tắt trong suốt", true, Some("Ctrl+Alt+T"))?;
-    let corner = MenuItem::with_id(app, "corner", "Về góc trái dưới", true, None::<&str>)?;
+    let corner = MenuItem::with_id(app, "corner", "Về góc phải dưới", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Khởi động cùng Windows", true, autostart_on, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Thoát Note", true, None::<&str>)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
@@ -187,7 +189,7 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             }
             "corner" => {
                 if let Some(w) = main_window(app) {
-                    place_bottom_left(&w);
+                    place_bottom_right(&w);
                 }
                 show_window(app);
             }
@@ -299,7 +301,7 @@ pub fn run() {
                 let full = PhysicalSize::new((FULL_SIZE.0 * scale).round() as u32, (FULL_SIZE.1 * scale).round() as u32);
                 let _ = w.set_min_size(Some(full));
                 let _ = w.set_max_size(Some(full));
-                place_bottom_left(&w);
+                place_bottom_right(&w);
                 let _ = w.show();
             }
             Ok(())

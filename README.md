@@ -1,6 +1,6 @@
 # Note
 
-Tờ giấy nháp ghim ở góc trái dưới màn hình Windows. Ghi nhanh như giấy thật, lật trang bằng góc giấy, trong suốt hoàn toàn và cho chuột đi xuyên qua để dùng các ứng dụng phía sau.
+Tờ giấy nháp ghim ở góc phải dưới màn hình Windows. Ghi nhanh như giấy thật, lật trang bằng góc giấy, trong suốt hoàn toàn và cho chuột đi xuyên qua để dùng các ứng dụng phía sau.
 
 ![Biểu tượng](src-tauri/icons/128x128.png)
 
@@ -8,7 +8,7 @@ Tờ giấy nháp ghim ở góc trái dưới màn hình Windows. Ghi nhanh như
 
 1. Vào trang [Releases](../../releases/latest).
 2. Tải file `Note_x.y.z_x64-setup.exe` và mở để cài (không cần quyền quản trị).
-3. Tờ giấy hiện ở góc trái dưới màn hình. Từ lần sau, Note tự khởi động cùng Windows.
+3. Tờ giấy hiện ở góc phải dưới màn hình. Từ lần sau, Note tự khởi động cùng Windows.
 
 > Windows có thể hiện cảnh báo SmartScreen vì bộ cài chưa được ký số. Bấm **More info → Run anyway** để cài.
 
@@ -23,7 +23,7 @@ Tờ giấy nháp ghim ở góc trái dưới màn hình Windows. Ghi nhanh như
 | Thao tác xuyên qua | Núm con trỏ hoặc `Ctrl+Alt+X`. Chuột đi thẳng xuống ứng dụng phía sau. Bấm `Ctrl+Alt+X` lần nữa để tắt. |
 | Cất xuống / mở lại | Núm mũi tên hoặc `Ctrl+Alt+N`. Tờ giấy thu thành một tab nhỏ ở góc. |
 | Đổi loại giấy | Bấm các mẩu giấy ở chân trang: vở kem, kraft, bạc hà, hồng, bảng phấn. |
-| Di chuyển | Kéo phần tiêu đề "Giấy nháp". Menu ở khay hệ thống có mục "Về góc trái dưới". |
+| Di chuyển | Kéo phần tiêu đề "Giấy nháp". Menu ở khay hệ thống có mục "Về góc phải dưới". |
 | Thoát / tắt tự khởi động | Chuột phải biểu tượng Note ở khay hệ thống (góc phải taskbar). |
 
 Dữ liệu nằm ở `%APPDATA%\io.github.ndh17012003.note\notes.json`.
