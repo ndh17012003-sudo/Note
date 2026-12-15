@@ -34,7 +34,7 @@
     "targets": ["nsis", "msi"],
     "publisher": "Hoàng",
     "shortDescription": "Giấy nháp ghim góc màn hình",
-    "longDescription": "Tờ giấy ghi chú ghim ở góc phải dưới màn hình: lật trang, trong suốt, thao tác xuyên qua, tự lưu và tự khởi động cùng Windows.",
+    "longDescription": "Tờ giấy ghi chú ghim ở góc phải dưới màn hình: lật trang, kéo đi đâu cũng được, tự lưu và tự khởi động cùng Windows.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -45,6 +45,7 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "installerHooks": "./installer-hooks.nsh",
         "languages": ["Vietnamese", "English"]
       },
       "wix": {
