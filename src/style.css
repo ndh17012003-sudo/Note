@@ -101,10 +101,6 @@ body.flipping #flap-wrap { display: block; }
 }
 body.flipping #controls, body.flipping #footer { opacity: 0; pointer-events: none; }
 #footer .row { display: flex; align-items: center; gap: 6px; }
-#papers { display: flex; gap: 6px; }
-.scrap { width: 18px; height: 14px; border-radius: 1px; padding: 0; cursor: pointer; border: 0; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: transform .15s; }
-.scrap:hover { transform: rotate(0deg) translateY(-2px) !important; }
-.scrap.on { outline: 2px solid currentColor; outline-offset: 1px; }
 #pager { margin-left: auto; display: flex; align-items: center; gap: 0; font: 14px var(--hand); }
 #page-label { min-width: 26px; text-align: center; }
 .pg { border: 0; background: transparent; font: 20px/1 var(--hand); width: 20px; height: 24px; cursor: pointer; border-radius: 6px; padding: 0; }

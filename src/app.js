@@ -14,14 +14,8 @@ const W = 280, H = 340, ANGLE = 1 * Math.PI / 180;
 const OFF = { x: -W - 44, y: H - 64 };
 const CORNER = { x: W, y: H };
 
-const PAPERS = [
-  { name: 'Giấy vở kem', rgb: [247, 238, 212], ink: '#26304f', line: [70, 110, 170, .28], margin: 'rgba(200,70,60,.40)', a: '#fffaea', b: '#d8c79c', back: '#efe4c4' },
-  { name: 'Giấy kraft', rgb: [206, 170, 120], ink: '#2b1d10', line: [80, 50, 20, .20], margin: 'rgba(80,50,20,.22)', a: '#e4c79c', b: '#9e7a48', back: '#c29c68' },
-  { name: 'Giấy bạc hà', rgb: [222, 238, 224], ink: '#1c3326', line: [40, 100, 80, .24], margin: 'rgba(200,70,60,.35)', a: '#f4fbf5', b: '#b6cfba', back: '#d2e4d4' },
-  { name: 'Giấy hồng', rgb: [250, 226, 222], ink: '#4a1d24', line: [160, 70, 80, .22], margin: 'rgba(160,70,80,.35)', a: '#fff4f2', b: '#d9b5b0', back: '#f0d4cf' },
-  { name: 'Bảng phấn', rgb: [42, 47, 44], ink: '#eef0e4', line: [255, 255, 255, .08], margin: 'rgba(255,255,255,.14)', a: '#4a514d', b: '#1c201e', back: '#353b37', dark: true }
-];
-const SCRAP_TILT = [-6, 4, -2, 7, -4];
+// Một loại giấy duy nhất: giấy vở kem.
+const PAPER = { rgb: [247, 238, 212], ink: '#26304f', line: [70, 110, 170, .28], margin: 'rgba(200,70,60,.40)', a: '#fffaea', b: '#d8c79c', back: '#efe4c4' };
 
 const WELCOME = [
   'Chào mừng đến với Note!',
@@ -35,7 +29,7 @@ const $ = (id) => document.getElementById(id);
 const body = document.body;
 
 /* ---------- Trạng thái ---------- */
-let st = { v: 1, pages: [{ text: WELCOME, created: Date.now() }], cur: 0, paper: 0, collapsed: false };
+let st = { v: 1, pages: [{ text: WELCOME, created: Date.now() }], cur: 0, collapsed: false };
 let flip = null;            // null | 'fwd' | 'back'
 let P = { ...CORNER };      // điểm góc giấy đang bị kéo, toạ độ trong tờ giấy
 let drag = null, raf = 0;
@@ -66,7 +60,7 @@ async function load() {
     }
   } catch (e) { console.error('Không đọc được dữ liệu', e); }
   st.cur = Math.min(Math.max(0, st.cur | 0), st.pages.length - 1);
-  st.paper = Math.min(Math.max(0, st.paper | 0), PAPERS.length - 1);
+  delete st.paper; // bản cũ có chọn màu giấy, giờ bỏ
 }
 
 /* ---------- Giao diện ---------- */
@@ -77,17 +71,16 @@ function fmtDate(t) {
 }
 
 function applyTheme() {
-  const p = PAPERS[st.paper];
+  const p = PAPER;
   const r = document.documentElement.style;
   r.setProperty('--paper', `rgb(${p.rgb.join(',')})`);
   r.setProperty('--paper-solid', `rgb(${p.rgb.join(',')})`);
   r.setProperty('--ink', p.ink);
   r.setProperty('--line', `rgba(${p.line.join(',')})`);
   r.setProperty('--margin', p.margin);
-  r.setProperty('--grain', p.dark ? .5 : .28);
+  r.setProperty('--grain', .28);
   r.setProperty('--flapA', p.a);
   r.setProperty('--flapB', p.b);
-  [...$('papers').children].forEach((b, i) => b.classList.toggle('on', i === st.paper));
 }
 
 function updatePager() {
@@ -167,7 +160,7 @@ function gline(u) {
 
 function drawFlip() {
   if (!layers) return;
-  const p = PAPERS[st.paper];
+  const p = PAPER;
   const flap = $('flap');
   const d = { x: W - P.x, y: H - P.y }, len = Math.hypot(d.x, d.y);
   if (len < 1) {
@@ -211,10 +204,13 @@ function startFlip(mode, startP) {
   drawFlip();
 }
 
+let animUntil = 0;
+const animating = () => performance.now() < animUntil;
 function animateTo(to, done) {
   cancelAnimationFrame(raf);
   const from = { ...P }, t0 = performance.now();
   const dur = Math.max(260, Math.min(560, Math.hypot(to.x - from.x, to.y - from.y) * .75));
+  animUntil = t0 + dur + 200;
   const step = (t) => {
     const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
     P = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e - Math.sin(k * Math.PI) * 20 };
@@ -307,20 +303,31 @@ let moveDrag = null;          // { x, y, started }
 let swallowClick = false;     // vừa kéo xong thì không coi là bấm
 const NOT_DRAGGABLE = 'textarea, input, .grab, #controls button, #footer button';
 function onMoveDown(e) {
-  if (e.button !== 0 || flip || drag) return;
-  if (moveDrag && !moveDrag.started && e.timeStamp - moveDrag.t < 200) return; // cùng một lần bấm
-
+  if (e.button !== 0) return;
   if (e.target.closest(NOT_DRAGGABLE)) return;
+  // Gỡ kẹt: nếu lần lật trang trước bị mất sự kiện nhả chuột (thả tay ngoài cửa sổ),
+  // trạng thái cũ sẽ chặn mọi lần kéo sau. Lần bấm mới nghĩa là tay đã nhả từ trước.
+  if (drag) onGrabUp();
+  if (flip && !animating()) endFlip(0);
+  if (flip) return;
+  if (moveDrag && e.timeStamp - moveDrag.t < 200) return; // pointerdown + mousedown của cùng một lần bấm
   swallowClick = false;
   moveDrag = { x: e.screenX, y: e.screenY, t: e.timeStamp, started: false };
+  // Trên tờ giấy đang mở: giao cho Windows kéo ngay khi bấm (cách kéo chuẩn của Tauri),
+  // không chờ sự kiện di chuột vì WebView2 đôi khi báo sai trạng thái nút chuột.
+  if (e.currentTarget.id === 'note') beginMove();
 }
 function onMoveMove(e) {
   if (!moveDrag || moveDrag.started || !(e.buttons & 1)) return;
   if (Math.hypot(e.screenX - moveDrag.x, e.screenY - moveDrag.y) < 4) return;
-  moveDrag.started = true;
   swallowClick = true;
+  beginMove();
+}
+function beginMove() {
+  moveDrag.started = true;
   body.classList.add('moving');
-  if (appWindow) appWindow.startDragging().catch(() => {}).finally(endMove);
+  if (appWindow) appWindow.startDragging().catch((err) => console.error('Không kéo được', err)).finally(endMove);
+  else endMove();
 }
 function endMove() { moveDrag = null; body.classList.remove('moving'); }
 // Lắng nghe cả sự kiện chuột lẫn pointer: sau khi hệ điều hành kéo cửa sổ, trình duyệt
@@ -358,20 +365,6 @@ async function setCollapsed(collapsed) {
 }
 
 /* ---------- Gắn sự kiện ---------- */
-function buildPapers() {
-  const box = $('papers');
-  PAPERS.forEach((p, i) => {
-    const b = document.createElement('button');
-    b.className = 'scrap';
-    b.title = p.name;
-    b.setAttribute('aria-label', p.name);
-    b.style.background = `rgb(${p.rgb.join(',')})`;
-    b.style.transform = `rotate(${SCRAP_TILT[i]}deg)`;
-    b.addEventListener('click', () => { st.paper = i; applyTheme(); scheduleSave(); });
-    box.append(b);
-  });
-}
-
 $('btn-collapse').addEventListener('click', () => setCollapsed(true));
 $('peek').addEventListener('click', () => {
   if (swallowClick) { swallowClick = false; return; }
@@ -388,7 +381,6 @@ window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
 
 /* ---------- Khởi động ---------- */
 (async function init() {
-  buildPapers();
   await load();
   applyTheme();
   buildIdle();
